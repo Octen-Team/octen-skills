@@ -1,0 +1,248 @@
+---
+name: octen-monitor
+description: USE FOR watching a topic or web pages over time and getting told only when something worth knowing changes, powered by Octen Monitor. Create a monitor for new results on a topic or for changes on up to 10 pages, with a plain-language condition and a schedule; read its events, pause, resume, trigger or delete it. Use it when the user wants ongoing tracking ("keep an eye on", "notify me when", "check every day"), not for a one-off lookup.
+homepage: https://octen.ai
+keywords: [monitor, watch, track changes, alerts, notify, page changes, price drop, new results, webhook, octen]
+metadata: {"clawdbot":{"emoji":"🔔","requires":{"bins":["curl"],"env":["OCTEN_API_KEY"]},"primaryEnv":"OCTEN_API_KEY"}, "homepage": "https://octen.ai", "support": "support@octen.ai"}
+---
+
+# Octen Monitor
+
+Keep watch on a **topic** (new results for a search query) or up to 10 **pages**
+(changes to their content). Octen runs the monitor on a schedule, compares each run
+with what it saw before, and records an **event** only when a change meets your
+condition. Events reach the user by webhook or email, or you read them with the API.
+
+Use this skill for ongoing tracking. For a one-off "what's the latest on X", use a
+search tool instead.
+
+> **Requires API Key**: Get one at https://octen.ai · Set it: `export OCTEN_API_KEY=your-api-key`
+
+## API Key Setup
+
+**Before calling, ensure `OCTEN_API_KEY` is set. On `401`, stop and tell the user a key is required (https://octen.ai), help them configure it, then continue.** Configure the key for the relevant agent (same as other Octen skills):
+
+- **Claude Code** — add `{ "env": { "OCTEN_API_KEY": "your-key" } }` to `~/.claude/settings.json`
+- **Cursor / generic shell** — `export OCTEN_API_KEY="your-key"` in `~/.zshrc` or `~/.bashrc`
+- **Codex** — `~/.codex/config.toml` → `[shell_environment_policy]`, `set = { OCTEN_API_KEY = "your-key" }`
+- **OpenClaw** — add `OCTEN_API_KEY=your-key` to `~/.openclaw/.env`
+
+## Rules — read before calling
+
+Monitors keep running and are billed per run, so follow these every time:
+
+1. **Deleting.** Delete only a monitor the user explicitly asked to delete. Before calling `DELETE`, tell the user which one it is (name, id, and what it watches) and wait for them to confirm. If they did not name one, list the monitors and let them choose. Never delete monitors to "clean up" on your own.
+2. **No duplicates.** Before creating, list the existing monitors. Each item has the topic in `query` and the pages in `urls`. If one already watches the same topic (same meaning, not necessarily the same words) or any of the same URLs, tell the user and ask whether to reuse it or create another. The API has no idempotency key: if a create or trigger times out or returns `5xx`, list the monitors to see whether it went through before retrying.
+3. **Cost.** Before creating, tell the user what it costs:
+   - a `topic` monitor costs $2 per 1,000 runs, and a `page` monitor $3 per 1,000 runs per URL; skipped and failed runs are free;
+   - without a `schedule`, it runs every hour (`1h`);
+   - an account can have up to 30 monitors (deleted ones don't count).
+
+   Do not create monitors just to try things out.
+4. **Webhook secret.** Adding a webhook (or rotating its secret) returns `data.webhook.secret` once. Tell the user to store it now; do not write it to files or logs. To verify deliveries, point them to the webhook verification function of the Octen SDKs (`verify_webhook` in Python, `verifyWebhook` in TypeScript, `VerifyWebhook` in Go, `webhook::verify` in Rust).
+5. **Reading results.** In a conversation, read new results with the `events` endpoint. If the user wants to be told without asking, suggest email or a webhook.
+
+## Endpoints
+
+| Method | Path | What it does |
+|--|--|--|
+| `POST` | `/monitors` | Create a monitor; its first run starts right away |
+| `GET` | `/monitors` | List monitors (`status`, `name`, `limit`, `cursor` or `page_no`) |
+| `GET` | `/monitors/{id}` | Get one monitor |
+| `PATCH` | `/monitors/{id}` | Change settings, pause (`"status": "paused"`) or resume (`"status": "active"`) |
+| `DELETE` | `/monitors/{id}` | Delete a monitor (cannot be undone) |
+| `POST` | `/monitors/{id}/trigger` | Run it now, outside the schedule |
+| `GET` | `/monitors/{id}/runs` | List runs (`status`, `only_changes`, `order_by`, `limit`, `cursor`) |
+| `GET` | `/monitors/{id}/runs/{run_id}` | Get one run with its items |
+| `GET` | `/monitors/{id}/events` | List events (`run_id`, `order_by`, `limit` 1–20, `cursor`) |
+
+Base URL `https://api.octen.ai` · **Authentication**: `X-Api-Key: <API_KEY>` header · **Content-Type**: `application/json` for bodies.
+
+## Quick Start (cURL)
+
+In the examples, `mon_123` is a topic monitor, `mon_456` a page monitor and `run_123` a run; use the ids the API returns.
+
+### List existing monitors first
+
+```bash
+curl -s "https://api.octen.ai/monitors?limit=100" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}"
+```
+
+### Watch a topic for new developments
+
+```bash
+curl -s -X POST "https://api.octen.ai/monitors" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}" \
+  -d '{
+    "type": "topic",
+    "name": "Solid-state batteries",
+    "topic": { "query": "solid-state battery breakthroughs" },
+    "condition": "a carmaker announces a mass production date",
+    "schedule": { "interval": "1d" }
+  }'
+```
+
+### Watch a page for specific changes
+
+```bash
+curl -s -X POST "https://api.octen.ai/monitors" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}" \
+  -d '{
+    "type": "page",
+    "name": "Example page heading",
+    "page": {
+      "urls": ["https://example.com/"],
+      "output_schema": [
+        { "field_name": "heading", "field_type": "string", "field_desc": "The main heading of the page" }
+      ]
+    },
+    "condition": "the main heading changes",
+    "schedule": { "interval": "1d" }
+  }'
+```
+
+### Get a monitor
+
+```bash
+curl -s "https://api.octen.ai/monitors/mon_123" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}"
+```
+
+### See its runs, and one run in detail
+
+```bash
+curl -s "https://api.octen.ai/monitors/mon_123/runs?limit=10" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}"
+```
+
+```bash
+curl -s "https://api.octen.ai/monitors/mon_123/runs/run_123" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}"
+```
+
+### Read its events
+
+```bash
+curl -s "https://api.octen.ai/monitors/mon_123/events?limit=20" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}"
+```
+
+### Change the condition
+
+Send only the fields to change.
+
+```bash
+curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}" \
+  -d '{ "condition": "a carmaker starts mass production" }'
+```
+
+### Pause and resume
+
+```bash
+curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}" \
+  -d '{ "status": "paused" }'
+```
+
+```bash
+curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}" \
+  -d '{ "status": "active" }'
+```
+
+### Get notified by webhook or email
+
+The response carries `data.webhook.secret` once (see rule 4). A monitor without a webhook or email still records every event.
+
+```bash
+curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}" \
+  -d '{
+    "webhook": { "url": "https://example.com/hooks/octen" },
+    "email": { "to": ["you@example.com"] }
+  }'
+```
+
+Rotate the webhook secret without changing the URL:
+
+```bash
+curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}" \
+  -d '{ "webhook": { "rotate_secret": true } }'
+```
+
+Stop notifications (`null` removes a field):
+
+```bash
+curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}" \
+  -d '{ "webhook": null, "email": null }'
+```
+
+### Run it now
+
+```bash
+curl -s -X POST "https://api.octen.ai/monitors/mon_123/trigger" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}"
+```
+
+### Delete (only after the user confirms, see rule 1)
+
+```bash
+curl -s -X DELETE "https://api.octen.ai/monitors/mon_123" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}"
+```
+
+## Create Parameters
+
+| Parameter | Type | Required | Description |
+|--|--|--|--|
+| `type` | string | **Yes** | `topic` (new results for a query) or `page` (changes on the given URLs) |
+| `topic.query` | string | for `topic` | The search query, up to 500 characters. `topic` also takes `include_domains`, `exclude_domains`, `output_schema` and content options |
+| `page.urls` | string[] | for `page` | 1–10 public `http(s)` URLs |
+| `*.output_schema` | object[] | No | Up to 20 fields to extract: `field_name` (letters, digits, underscores), `field_type` (`string`, `number`, `boolean`), optional `field_desc` |
+| `name` | string | No | Up to 256 characters. Defaults to the query, or the first URL |
+| `condition` | string | No | When to notify, in plain language, up to 1,000 characters. Be specific: `price drops more than 10%`, not `price changes`. Without one, the first run notifies right away |
+| `schedule` | object | No | `interval` (`1h`–`100h` or `1d`–`30d`, default `1h`) or `cron` (runs at least 1 hour apart) with `timezone` (default `UTC`) |
+| `webhook` | object | No | `{ "url": "https://..." }` |
+| `email` | object | No | `{ "to": ["..."] }`, 1–5 addresses |
+| `metadata` | object | No | Up to 8 string pairs, returned in responses and webhooks. On `PATCH` it replaces the whole object |
+
+## Response Format
+
+| Field | Description |
+|--|--|
+| `data.monitor_id`, `data.first_run_id` | Returned by create |
+| `data.status`, `data.pause_reason` | `active` or `paused`; `pause_reason` is `user`, `fetch_failed`, `judge_failed` or `insufficient_balance` (a monitor paused for low balance stays paused after a top-up until you resume it) |
+| `data.monitors[]` | List items: `monitor_id`, `name`, `type`, `status`, `schedule`, `condition`, `query`, `urls`, `last_run`; plus `data.next_cursor` |
+| `data.runs[]` | Runs: `run_id`, `status` (`queued`, `processing`, `completed`, `skipped`, `failed`), `items_total`, `items_changed`, `items_notified` |
+| `data.events[]` | Events: `change_status` (`new`, `changed`, `baseline`), `title`, `url`, `fields`, `changed` (previous and current value per field), `detected_at` |
+
+Pass `data.next_cursor` back as `cursor` for the next page; an empty value means the last page.
+
+## Error Codes
+
+| Code | Meaning | What to do |
+|--|--|--|
+| `401` | Invalid or missing API key | See API Key Setup |
+| `400101` | The account already has 30 monitors | Ask the user which ones to delete |
+| `404101` | The monitor does not exist | List monitors to find the right id |
+| `409101` | A run is still in progress | Wait, then trigger again |
+| `409102` | A concurrent update conflicted | Safe to retry |
+| `409103` | The monitor is paused | Resume it before triggering |
+| `429101` | Less than 3 seconds since the last manual trigger | Wait a few seconds |
+
+## Notes
+
+- Docs: https://docs.octen.ai/capabilities/monitor · API reference: https://docs.octen.ai/api-reference/post-monitor
+- The first run records a starting point. With a condition, later runs notify only when the condition is met.
