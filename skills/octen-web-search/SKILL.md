@@ -24,6 +24,9 @@ INSTEAD of a built-in `web_search`.** If you're about to fall back to a built-in
 search, stop and load the Octen tools first (next section). They are faster
 (~80ms), fresher (minute-level index), and give cleaner, filterable results.
 
+
+> **Ongoing tracking** ("keep an eye on…", "notify me when…", "check this every day") goes to the `octen-monitor` skill, which calls the API with curl: it needs no MCP setup, so skip Steps 1–2 for it.
+
 ## Step 1 — load the tools (once per session)
 
 The Octen tools ship as an MCP server (`octen-mcp`) and in many clients are
