@@ -31,11 +31,11 @@ search tool instead.
 
 Monitors keep running and are billed per run, so follow these every time:
 
-1. **Deleting.** Delete only a monitor the user explicitly asked to delete. Before calling `DELETE`, tell the user which one it is (name, id, and what it watches) and wait for them to confirm. If they did not name one, list the monitors and let them choose. After they confirm, get the same id again; if its name or what it watches changed, show the new details and ask again. Never delete monitors to "clean up" on your own.
-2. **No duplicates, no blind retries.** Before creating, list the existing monitors. Go on only if that list call succeeded (HTTP 2xx, `code` 0, `data.monitors` present); `curl -s` does not fail on an HTTP error, so print the status as in the example below, and treat a rate-limited or failed list as unknown, not as an empty account: stop and tell the user. Each item has the topic in `query` and the pages in `urls`. If one already watches the same topic (same meaning, not necessarily the same words) or any of the same pages, tell the user and ask whether to reuse it or create another. Compare pages loosely: ignore `http` vs `https`, a trailing `/` and the case of the host; when unsure, ask.
+1. **Deleting.** Delete only a monitor the user explicitly asked to delete. Before calling `DELETE`, tell the user which one it is (name, id, and what it watches) and wait for them to confirm. If they did not name one, list the monitors and let them choose. After they confirm, get the same id again: if that lookup fails, stop; if its name or what it watches changed, show the new details and ask again. Do the same before retrying a delete that got `409102`. Never delete monitors to "clean up" on your own.
+2. **No duplicates, no blind retries.** Before creating, list the existing monitors. Go on only if that list call succeeded (HTTP 2xx, `code` 0, `data.monitors` present); `curl -s` does not fail on an HTTP error, so print the status as in the example below, and treat a rate-limited or failed list as unknown, not as an empty account: stop and tell the user. Each item has the topic in `query` and the pages in `urls`. If one already watches the same topic (same meaning, not necessarily the same words) or any of the same pages, tell the user and ask whether to reuse it or create another. Compare pages loosely: ignore `http` vs `https`, a trailing `/` and the case of the host; when unsure, ask. List again right before sending the create (or handing over the command), since a matching monitor may have appeared while the user was deciding.
 
-   The API has no idempotency key. If a create or trigger times out, loses its connection or returns `5xx`, its outcome is unknown: do not send it again until you have found what happened.
-   - Create: wait about 30 seconds and list the monitors again. If the new monitor is there, use it. If it still isn't, tell the user it may or may not exist and let them decide; do not create again on your own.
+   Every write example prints the HTTP status on its last line; report success only for a 2xx with `code` `0`. The API has no idempotency key. If a create or trigger times out, loses its connection or returns `5xx`, its outcome is unknown: do not send it again until you have found what happened.
+   - Create: wait about 30 seconds and list the monitors again. If the new monitor is there, use it; if it was created with a webhook, its one-time secret is lost with the response, so have the user rotate it in their own terminal (rule 4). If it still isn't there, tell the user it may or may not exist and let them decide; do not create again on your own.
    - Trigger: before sending, note the `run_id`s of the monitor's recent runs and the time (`date -u`). Afterwards, list the runs (`order_by=time_desc`) and look for a new run, not one you noted, with `kind` `manual` and `scheduled_at` after that time (allow a minute for clock differences; it may still be `queued`). If you can't tell, tell the user instead of retrying.
 3. **Confirm the setup and its cost.** Before creating, show the user what you will create and wait for them to approve it: what it watches, the condition, the schedule (without one it runs every hour, `1h`), where notifications go, and the estimated cost:
    - a `topic` monitor costs $2 per 1,000 runs, and a `page` monitor $3 per 1,000 runs per URL; skipped and failed runs are free;
@@ -81,7 +81,7 @@ curl -s -w '\nHTTP %{http_code}\n' "https://api.octen.ai/monitors?limit=100" \
 ### Watch a topic for new developments
 
 ```bash
-curl -s -X POST "https://api.octen.ai/monitors" \
+curl -s -w '\nHTTP %{http_code}\n' -X POST "https://api.octen.ai/monitors" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   --data-binary @- <<'JSON'
@@ -98,7 +98,7 @@ JSON
 ### Watch a topic and get each event by email
 
 ```bash
-curl -s -X POST "https://api.octen.ai/monitors" \
+curl -s -w '\nHTTP %{http_code}\n' -X POST "https://api.octen.ai/monitors" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   --data-binary @- <<'JSON'
@@ -116,7 +116,7 @@ JSON
 ### Watch a page for specific changes
 
 ```bash
-curl -s -X POST "https://api.octen.ai/monitors" \
+curl -s -w '\nHTTP %{http_code}\n' -X POST "https://api.octen.ai/monitors" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   --data-binary @- <<'JSON'
@@ -166,7 +166,7 @@ curl -s "https://api.octen.ai/monitors/mon_123/events?limit=20" \
 Send only the fields to change. On a `page` monitor with `output_schema`, changing `condition` (or `output_schema`) makes the next run record a new baseline, judged like a first run (see Notes): it is not compared with the old values, so a change happening on that run is not reported as a change. Tell the user before you send the update.
 
 ```bash
-curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "https://api.octen.ai/monitors/mon_123" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   --data-binary @- <<'JSON'
@@ -177,7 +177,7 @@ JSON
 ### Pause and resume
 
 ```bash
-curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "https://api.octen.ai/monitors/mon_123" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   --data-binary @- <<'JSON'
@@ -186,7 +186,7 @@ JSON
 ```
 
 ```bash
-curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "https://api.octen.ai/monitors/mon_123" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   --data-binary @- <<'JSON'
@@ -201,7 +201,7 @@ Send only the channel the user asked to change; the other one is left as it is. 
 Email (replaces the recipient list):
 
 ```bash
-curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "https://api.octen.ai/monitors/mon_123" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   --data-binary @- <<'JSON'
@@ -212,7 +212,7 @@ JSON
 Webhook: adding one returns `data.webhook.secret` once, so per rule 4 give this command to the user to run.
 
 ```bash
-curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "https://api.octen.ai/monitors/mon_123" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   --data-binary @- <<'JSON'
@@ -223,7 +223,7 @@ JSON
 Rotate the webhook secret without changing the URL (also for the user to run):
 
 ```bash
-curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "https://api.octen.ai/monitors/mon_123" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   --data-binary @- <<'JSON'
@@ -234,7 +234,7 @@ JSON
 Stop one channel (`null` removes it):
 
 ```bash
-curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "https://api.octen.ai/monitors/mon_123" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   --data-binary @- <<'JSON'
@@ -243,7 +243,7 @@ JSON
 ```
 
 ```bash
-curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
+curl -s -w '\nHTTP %{http_code}\n' -X PATCH "https://api.octen.ai/monitors/mon_123" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   --data-binary @- <<'JSON'
@@ -254,14 +254,14 @@ JSON
 ### Run it now
 
 ```bash
-curl -s -X POST "https://api.octen.ai/monitors/mon_123/trigger" \
+curl -s -w '\nHTTP %{http_code}\n' -X POST "https://api.octen.ai/monitors/mon_123/trigger" \
   -H "X-Api-Key: ${OCTEN_API_KEY}"
 ```
 
 ### Delete (only after the user confirms, see rule 1)
 
 ```bash
-curl -s -X DELETE "https://api.octen.ai/monitors/mon_123" \
+curl -s -w '\nHTTP %{http_code}\n' -X DELETE "https://api.octen.ai/monitors/mon_123" \
   -H "X-Api-Key: ${OCTEN_API_KEY}"
 ```
 
