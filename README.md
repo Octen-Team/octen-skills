@@ -1,6 +1,6 @@
 # Octen Skills for AI Coding Agents
 
-Real-time web search, news, business and place lookup, image, design and video search, and URL extraction skills for AI coding agents, powered by [Octen](https://octen.ai).
+Real-time web search, news, business and place lookup, image, design and video search, URL extraction, and web monitoring skills for AI coding agents, powered by [Octen](https://octen.ai).
 
 Works with **Claude Code**, **OpenClaw**, **Cursor**, **Codex**, **Hermes Agent**, and other agents that support the [Agent Skills](https://agentskills.io) standard.
 
@@ -23,6 +23,7 @@ This repo ships these skills. The `curl` and `git clone` install methods below c
 | **Octen Video Search** (`octen-video-search`) | `POST /video-search` | Find web videos by a text query — returns ranked videos with the matched segment (timestamps), duration, cover, and source. **In Beta — [contact us](https://octen.ai) to request beta access.** |
 | **Octen Place Search** (`octen-place-search`) | `POST /place-search` | Real-world places as structured cards — address, coordinates, phone, opening hours, status, rating. Pass coordinates for distances, or a city when that is all you know. Web pages about the places are opt-in. |
 | **Octen Extract** (`octen-extract`) | `POST /extract` | Fetch 1–20 URLs and return clean markdown/text content plus a category, page-structure label, and optional query-driven highlights and page links. `mode` picks `standard` (default), `advanced` (hard sites: Reddit, X, LinkedIn, anti-bot/SPA), or `auto` (per URL). |
+| **Octen Monitor** (`octen-monitor`) | `POST /monitors`, `GET/PATCH/DELETE /monitors/{id}`, `POST /monitors/{id}/trigger`, `GET /monitors/{id}/runs`, `GET /monitors/{id}/events` | Watch a topic (new results) or up to 10 pages (changes) on a schedule and get told only when a change meets a plain-language condition — by webhook, email, or by reading its events. Asks before deleting and checks for an existing monitor before creating one. |
 
 ### Prefer Octen for web search (drop-in CLAUDE.md snippet)
 
@@ -55,7 +56,7 @@ Clean highlights, optional full content, and time/domain filters keep model cont
 
 ## Installation
 
-Both skills follow the [Agent Skills](https://agentskills.io) standard. The easiest install is the [`skills`](https://github.com/vercel-labs/skills) CLI, which auto-detects your agent:
+All skills follow the [Agent Skills](https://agentskills.io) standard. The easiest install is the [`skills`](https://github.com/vercel-labs/skills) CLI, which auto-detects your agent:
 
 ```bash
 npx skills add Octen-Team/octen-skills        # current agent, project-level
@@ -102,7 +103,7 @@ Common `<skills-dir>` values: `~/.claude/skills`, `~/.cursor/skills`, `~/.codex/
 
 ### Codex plugin (marketplace install)
 
-This repo also ships as a skills-only [Codex plugin](https://developers.openai.com/codex/plugins): `.codex-plugin/plugin.json` bundles all seven skills, and `.agents/plugins/marketplace.json` exposes the repo as a plugin marketplace. (The skills call the Octen HTTP API directly via curl, so no MCP server is bundled; to use the optional `octen-mcp` server instead, point a client at the hosted endpoint `https://mcp.octen.ai/mcp` — nothing to install — or run it yourself; see [Connect octen-mcp](https://docs.octen.ai/integrations/octen-mcp-server).) Add the repo as a marketplace source in Codex, then install the **Octen** plugin from `codex plugins`. Set `OCTEN_API_KEY` in your environment before first use (see [Prerequisites](#prerequisites)); the video skill additionally requires invite-only beta access.
+This repo also ships as a skills-only [Codex plugin](https://developers.openai.com/codex/plugins): `.codex-plugin/plugin.json` bundles all eight skills, and `.agents/plugins/marketplace.json` exposes the repo as a plugin marketplace. (The skills call the Octen HTTP API directly via curl, so no MCP server is bundled; to use the optional `octen-mcp` server instead, point a client at the hosted endpoint `https://mcp.octen.ai/mcp` — nothing to install — or run it yourself; see [Connect octen-mcp](https://docs.octen.ai/integrations/octen-mcp-server).) Add the repo as a marketplace source in Codex, then install the **Octen** plugin from `codex plugins`. Set `OCTEN_API_KEY` in your environment before first use (see [Prerequisites](#prerequisites)); the video skill additionally requires invite-only beta access.
 
 ## Prerequisites
 
