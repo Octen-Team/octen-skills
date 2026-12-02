@@ -1,0 +1,4 @@
+interface:
+  display_name: "Web Monitor"
+  short_description: "Watch a topic or pages and get told when they change"
+  default_prompt: "Keep an eye on this topic and tell me when something important changes."
