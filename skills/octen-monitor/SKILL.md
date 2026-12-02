@@ -32,15 +32,16 @@ search tool instead.
 Monitors keep running and are billed per run, so follow these every time:
 
 1. **Deleting.** Delete only a monitor the user explicitly asked to delete. Before calling `DELETE`, tell the user which one it is (name, id, and what it watches) and wait for them to confirm. If they did not name one, list the monitors and let them choose. Never delete monitors to "clean up" on your own.
-2. **No duplicates.** Before creating, list the existing monitors. Each item has the topic in `query` and the pages in `urls`. If one already watches the same topic (same meaning, not necessarily the same words) or any of the same URLs, tell the user and ask whether to reuse it or create another. The API has no idempotency key: if a create or trigger times out or returns `5xx`, list the monitors to see whether it went through before retrying.
+2. **No duplicates.** Before creating, list the existing monitors. Each item has the topic in `query` and the pages in `urls`. If one already watches the same topic (same meaning, not necessarily the same words) or any of the same URLs, tell the user and ask whether to reuse it or create another. The API has no idempotency key, so never retry a write blindly. If a create times out or returns `5xx`, list the monitors to see whether it went through before retrying. If a trigger does, list the monitor's runs (`order_by=time_desc`) and look for a run with `kind` `manual` started after your request; if you still can't tell, tell the user instead of retrying.
 3. **Cost.** Before creating, tell the user what it costs:
    - a `topic` monitor costs $2 per 1,000 runs, and a `page` monitor $3 per 1,000 runs per URL; skipped and failed runs are free;
-   - without a `schedule`, it runs every hour (`1h`);
+   - without a `schedule`, it runs every hour (`1h`); the shortest interval is `5m`, and short intervals multiply the cost (every `5m` is 288 runs a day);
    - an account can have up to 30 monitors (deleted ones don't count).
 
    Do not create monitors just to try things out.
-4. **Webhook secret.** Adding a webhook (or rotating its secret) returns `data.webhook.secret` once. Tell the user to store it now; do not write it to files or logs. To verify deliveries, point them to the webhook verification function of the Octen SDKs (`verify_webhook` in Python, `verifyWebhook` in TypeScript, `VerifyWebhook` in Go, `webhook::verify` in Rust).
-5. **Reading results.** In a conversation, read new results with the `events` endpoint. If the user wants to be told without asking, suggest email or a webhook.
+4. **Webhook secret.** Any call that sets a webhook URL for the first time or rotates its secret (a create with `webhook`, or a `PATCH` adding one or with `rotate_secret`) returns `data.webhook.secret`, once. Do not run these calls yourself, since the secret would land in this conversation and your tool output: give the user the exact command to run in their own terminal and tell them to store the secret there. If a secret does reach you, never repeat it or write it anywhere. To verify deliveries, point them to the webhook verification function of the Octen SDKs (`verify_webhook` in Python, `verifyWebhook` in TypeScript, `VerifyWebhook` in Go, `webhook::verify` in Rust).
+5. **Notifications and results.** If the user wants email or webhook notifications, include `email` or `webhook` in the create request itself: the first run starts right away, and a destination added afterwards misses its events. In a conversation, read results with the `events` endpoint.
+6. **Resuming.** Resuming a paused monitor restarts its scheduled, billed runs. Ask before resuming, even when the user only asked for one manual run on a paused monitor.
 
 ## Endpoints
 
@@ -81,6 +82,22 @@ curl -s -X POST "https://api.octen.ai/monitors" \
     "topic": { "query": "solid-state battery breakthroughs" },
     "condition": "a carmaker announces a mass production date",
     "schedule": { "interval": "1d" }
+  }'
+```
+
+### Watch a topic and get each event by email
+
+```bash
+curl -s -X POST "https://api.octen.ai/monitors" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}" \
+  -d '{
+    "type": "topic",
+    "name": "Solid-state batteries by email",
+    "topic": { "query": "solid-state battery breakthroughs" },
+    "condition": "a carmaker announces a mass production date",
+    "schedule": { "interval": "1d" },
+    "email": { "to": ["you@example.com"] }
   }'
 ```
 
@@ -132,7 +149,7 @@ curl -s "https://api.octen.ai/monitors/mon_123/events?limit=20" \
 
 ### Change the condition
 
-Send only the fields to change.
+Send only the fields to change. On a `page` monitor with `output_schema`, changing `condition` (or `output_schema`) makes the next run record a new baseline instead of comparing with the old values, so a change on that run is not reported; tell the user.
 
 ```bash
 curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
@@ -157,9 +174,9 @@ curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
   -d '{ "status": "active" }'
 ```
 
-### Get notified by webhook or email
+### Add or change notifications on an existing monitor
 
-The response carries `data.webhook.secret` once (see rule 4). A monitor without a webhook or email still records every event.
+Adding a webhook returns `data.webhook.secret` once: per rule 4, give these webhook commands to the user to run. A monitor without a webhook or email still records every event.
 
 ```bash
 curl -s -X PATCH "https://api.octen.ai/monitors/mon_123" \
@@ -213,7 +230,7 @@ curl -s -X DELETE "https://api.octen.ai/monitors/mon_123" \
 | `*.output_schema` | object[] | No | Up to 20 fields to extract: `field_name` (letters, digits, underscores), `field_type` (`string`, `number`, `boolean`), optional `field_desc` |
 | `name` | string | No | Up to 256 characters. Defaults to the query, or the first URL |
 | `condition` | string | No | When to notify, in plain language, up to 1,000 characters. Be specific: `price drops more than 10%`, not `price changes`. Without one, the first run notifies right away |
-| `schedule` | object | No | `interval` (`1h`–`100h` or `1d`–`30d`, default `1h`) or `cron` (runs at least 1 hour apart) with `timezone` (default `UTC`) |
+| `schedule` | object | No | `interval` (`5m`–`59m`, `1h`–`100h` or `1d`–`30d`, default `1h`) or `cron` (runs at least 5 minutes apart) with `timezone` (default `UTC`) |
 | `webhook` | object | No | `{ "url": "https://..." }` |
 | `email` | object | No | `{ "to": ["..."] }`, 1–5 addresses |
 | `metadata` | object | No | Up to 8 string pairs, returned in responses and webhooks. On `PATCH` it replaces the whole object |
@@ -236,10 +253,11 @@ Pass `data.next_cursor` back as `cursor` for the next page; an empty value means
 |--|--|--|
 | `401` | Invalid or missing API key | See API Key Setup |
 | `400101` | The account already has 30 monitors | Ask the user which ones to delete |
+| `400104` | The schedule is too frequent | Use an interval of at least `5m` |
 | `404101` | The monitor does not exist | List monitors to find the right id |
 | `409101` | A run is still in progress | Wait, then trigger again |
 | `409102` | A concurrent update conflicted | Safe to retry |
-| `409103` | The monitor is paused | Resume it before triggering |
+| `409103` | The monitor is paused | Ask the user whether to resume it (rule 6), then trigger |
 | `429101` | Less than 3 seconds since the last manual trigger | Wait a few seconds |
 
 ## Notes
