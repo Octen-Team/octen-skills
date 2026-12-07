@@ -61,7 +61,7 @@ Monitors keep running and are billed per run, so follow these every time:
 | `PATCH` | `/monitors/{id}` | Change settings, pause (`"status": "paused"`) or resume (`"status": "active"`) |
 | `DELETE` | `/monitors/{id}` | Delete a monitor (cannot be undone) |
 | `POST` | `/monitors/{id}/trigger` | Run it now, outside the schedule |
-| `GET` | `/monitors/{id}/runs` | List runs (`status`, `only_changes`, `order_by`, `limit`, `cursor`) |
+| `GET` | `/monitors/{id}/runs` | List runs (`status`, `only_changed`, `only_notified`, `order_by`, `limit`, `cursor`) |
 | `GET` | `/monitors/{id}/runs/{run_id}` | Get one run with its items |
 | `GET` | `/monitors/{id}/events` | List events (`run_id`, `order_by`, `limit` 1–20, `cursor`) |
 
