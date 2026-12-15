@@ -146,6 +146,8 @@ run them in a new shell, set `f` to that printed path first.
 
 - If the summary prints nothing or fails to parse the file, the response body
   is empty or not JSON: report the HTTP status alone.
+- When you are done, delete both files (`rm -f "$f" "$f.html"`) unless the
+  user asked to keep them.
 
 ## Parameters
 
