@@ -109,14 +109,15 @@ f=$(mktemp) && curl -sS -X POST "https://api.octen.ai/extract" \
 
 This one is written to a file on purpose: the HTML can be very large, and it
 arrives as a JSON string inside the response. The first line printed is the
-HTTP status, the second is the file path.
+HTTP status, the second is the file path. The commands below read `$f`; if you
+run them in a new shell, set `f` to that printed path first.
 
 - If no file path is printed, the transfer failed and the file is missing or
   incomplete: stop and report curl's error (status `000` means the request
   never reached the API). Do not read the file.
 - If the status is not `200`: on `401` follow the API key rule above; for any
   other status see [Error Codes](#error-codes) and run the summary command
-  below to read `code` and `msg`.
+  below to read `code` and `msg`. Report the error and do not decode the HTML.
 - Do not print the file or search it for tags directly. Decode `html.content`
   into its own file first, then pull out only the parts you need (for example
   with `grep -o`). Either command works:
@@ -142,6 +143,9 @@ HTTP status, the second is the file path.
   ```bash
   python3 -c 'import json,sys; d=json.load(open(sys.argv[1],"rb")); rs=(d.get("data") or {}).get("results") or []; print(json.dumps({"code": d.get("code"), "msg": d.get("msg"), "warning": (d.get("meta") or {}).get("warning"), "results": [{k: v for k, v in r.items() if k not in ("html", "full_content")} for r in rs]}, ensure_ascii=False, separators=(",", ":")))' "$f"
   ```
+
+- If the summary prints nothing or fails to parse the file, the response body
+  is empty or not JSON: report the HTTP status alone.
 
 ## Parameters
 
