@@ -98,7 +98,7 @@ curl -s -X POST "https://api.octen.ai/extract" \
 ### Raw HTML (page source)
 
 ```bash
-f=$(mktemp) && curl -sS -X POST "https://api.octen.ai/extract" \
+d=$(mktemp -d) && f="$d/response.json" && curl -sS -X POST "https://api.octen.ai/extract" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   -d '{
@@ -108,9 +108,10 @@ f=$(mktemp) && curl -sS -X POST "https://api.octen.ai/extract" \
 ```
 
 This one is written to a file on purpose: the HTML can be very large, and it
-arrives as a JSON string inside the response. The first line printed is the
-HTTP status, the second is the file path. The commands below read `$f`; if you
-run them in a new shell, set `f` to that printed path first.
+arrives as a JSON string inside the response. It goes in a new private
+directory, so the decoded HTML next to it is private too. The first line
+printed is the HTTP status, the second is the file path. The commands below
+read `$f`; if you run them in a new shell, set `f` to that printed path first.
 
 - If no file path is printed, the transfer failed and the file is missing or
   incomplete: stop and report curl's error (status `000` means the request
@@ -146,8 +147,8 @@ run them in a new shell, set `f` to that printed path first.
 
 - If the summary prints nothing or fails to parse the file, the response body
   is empty or not JSON: report the HTTP status alone.
-- When you are done, delete both files (`rm -f "$f" "$f.html"`) unless the
-  user asked to keep them.
+- When you are done, delete the directory holding both files
+  (`rm -rf "$(dirname "$f")"`) unless the user asked to keep them.
 
 ## Parameters
 
