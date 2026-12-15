@@ -98,7 +98,7 @@ curl -s -X POST "https://api.octen.ai/extract" \
 ### Raw HTML (page source)
 
 ```bash
-f=$(mktemp) && curl -s -X POST "https://api.octen.ai/extract" \
+f=$(mktemp) && curl -sS -X POST "https://api.octen.ai/extract" \
   -H "Content-Type: application/json" \
   -H "X-Api-Key: ${OCTEN_API_KEY}" \
   -d '{
@@ -111,8 +111,9 @@ This one is written to a file on purpose: the HTML can be very large, and it
 arrives as a JSON string inside the response. The first line printed is the
 HTTP status, the second is the file path.
 
-- If the status is `000`, the request never reached the API (no file was
-  written): stop and report the connection problem.
+- If no file path is printed, the transfer failed and the file is missing or
+  incomplete: stop and report curl's error (status `000` means the request
+  never reached the API). Do not read the file.
 - If the status is not `200`: on `401` follow the API key rule above; for any
   other status see [Error Codes](#error-codes) and run the summary command
   below to read `code` and `msg`.
@@ -128,8 +129,11 @@ HTTP status, the second is the file path.
   python3 -c 'import json,sys; d=json.load(open(sys.argv[1],"rb")); r=((d.get("data") or {}).get("results") or [{}])[0]; sys.stdout.buffer.write(((r.get("html") or {}).get("content") or "").encode("utf-8"))' "$f" > "$f.html"
   ```
 
-- An empty `$f.html` means this result has no HTML. Read a summary without the
-  large fields to see why (`status`, `error_message`, `meta.warning`):
+- If the decode command itself fails, the saved response is not valid JSON:
+  report that together with the HTTP status.
+- If it succeeds and `$f.html` is empty, this result has no HTML. Read a
+  summary without the large fields to see why (`status`, `error_message`,
+  `meta.warning`):
 
   ```bash
   jq -c '{code, msg, warning: .meta.warning, results: [.data.results[]? | del(.html, .full_content)]}' "$f"
