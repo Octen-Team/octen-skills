@@ -147,8 +147,9 @@ read `$f`; if you run them in a new shell, set `f` to that printed path first.
 
 - If the summary prints nothing or fails to parse the file, the response body
   is empty or not JSON: report the HTTP status alone.
-- When you are done, delete the directory holding both files
-  (`rm -rf "$(dirname "$f")"`) unless the user asked to keep them.
+- When you are done, delete both files and their directory
+  (`rm -f "$f" "$f.html" && rmdir "$(dirname "$f")"`) unless the user asked
+  to keep them.
 
 ## Parameters
 
