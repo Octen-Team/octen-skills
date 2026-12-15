@@ -1,8 +1,8 @@
 ---
 name: octen-extract
-description: USE FOR extracting clean, LLM-ready content from one or more web page URLs, powered by Octen. Fetch 1-20 URLs in one call and get markdown/text content plus a page category, page-structure label, and (optionally) query-driven highlights. Use it for reading articles, scraping pages for RAG/grounding, summarization, or fact lookup from known URLs. It can also list the links on a page.
+description: USE FOR extracting clean, LLM-ready content from one or more web page URLs, powered by Octen. Fetch 1-20 URLs in one call and get markdown/text content plus a page category, page-structure label, and (optionally) query-driven highlights. Use it for reading articles, scraping pages for RAG/grounding, summarization, or fact lookup from known URLs. It can also list the links on a page and return the page's raw HTML.
 homepage: https://octen.ai
-keywords: [extract, scrape, url, web page, content extraction, markdown, RAG, octen, read url, page links]
+keywords: [extract, scrape, url, web page, content extraction, markdown, RAG, octen, read url, page links, raw html]
 metadata: {"clawdbot":{"emoji":"📄","requires":{"bins":["curl"],"env":["OCTEN_API_KEY"]},"primaryEnv":"OCTEN_API_KEY"}, "homepage": "https://octen.ai", "support": "support@octen.ai"}
 ---
 
@@ -95,6 +95,50 @@ curl -s -X POST "https://api.octen.ai/extract" \
   }'
 ```
 
+### Raw HTML (page source)
+
+```bash
+f=$(mktemp) && curl -s -X POST "https://api.octen.ai/extract" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Key: ${OCTEN_API_KEY}" \
+  -d '{
+    "urls": ["https://example.com"],
+    "include_html": {}
+  }' -o "$f" -w '%{http_code}\n' && echo "$f"
+```
+
+This one is written to a file on purpose: the HTML can be very large, and it
+arrives as a JSON string inside the response. The first line printed is the
+HTTP status, the second is the file path.
+
+- If the status is `000`, the request never reached the API (no file was
+  written): stop and report the connection problem.
+- If the status is not `200`: on `401` follow the API key rule above; for any
+  other status see [Error Codes](#error-codes) and run the summary command
+  below to read `code` and `msg`.
+- Do not print the file or search it for tags directly. Decode `html.content`
+  into its own file first, then pull out only the parts you need (for example
+  with `grep -o`). Either command works:
+
+  ```bash
+  jq -j '.data.results[0].html.content // empty' "$f" > "$f.html"
+  ```
+
+  ```bash
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1],"rb")); r=((d.get("data") or {}).get("results") or [{}])[0]; sys.stdout.buffer.write(((r.get("html") or {}).get("content") or "").encode("utf-8"))' "$f" > "$f.html"
+  ```
+
+- An empty `$f.html` means this result has no HTML. Read a summary without the
+  large fields to see why (`status`, `error_message`, `meta.warning`):
+
+  ```bash
+  jq -c '{code, msg, warning: .meta.warning, results: [.data.results[]? | del(.html, .full_content)]}' "$f"
+  ```
+
+  ```bash
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1],"rb")); rs=(d.get("data") or {}).get("results") or []; print(json.dumps({"code": d.get("code"), "msg": d.get("msg"), "warning": (d.get("meta") or {}).get("warning"), "results": [{k: v for k, v in r.items() if k not in ("html", "full_content")} for r in rs]}, ensure_ascii=False, separators=(",", ":")))' "$f"
+  ```
+
 ## Parameters
 
 | Parameter | Type | Required | Default | Description |
@@ -109,6 +153,7 @@ curl -s -X POST "https://api.octen.ai/extract" \
 | `include_videos` | boolean | No | `false` | Include video URLs found on the page |
 | `include_audio` | boolean | No | `false` | Include audio URLs found on the page |
 | `include_links` | object | No | - | Use it to discover a site's pages or follow outbound references. Returns the page's links: `{scope, max_links}`. `scope`: `prefer_internal` (default; same-site links first) or `prefer_external` (other registered domains first); page order is kept within each group. `max_links`: 1–1000 (default 200; out of range → `400`, not clamped). `{}` uses both defaults |
+| `include_html` | object | No | - | Pass it only when you need the page source (markup, meta tags, scripts); omit it otherwise. `{}` or `{"type": "raw"}` (`raw`, the only and default type, returns the HTML as fetched) adds `html.content` to each result. Present only on successful results for HTML pages; at most 10MB per page, longer HTML is truncated from the end |
 
 ## Choosing a mode
 
@@ -153,6 +198,7 @@ You pick the mode; omitting it means `standard`.
 | `data.results[].cover_image` | object? | `{url}` — page cover image (when `include_images` is true and the page has one) |
 | `data.results[].images` / `videos` / `audio` | object[]? | `[{url}]` — media found on the page (when the matching `include_*` is true) |
 | `data.results[].links` | object[]? | `[{url, anchor_text, is_external}]` — page links (on success, when `include_links` is set and links were found) |
+| `data.results[].html.content` | string? | The page's HTML as fetched (on success, when `include_html` is set and the page is HTML). At most 10MB; longer HTML is truncated from the end |
 | `meta.usage.total_urls` | integer | URLs requested |
 | `meta.usage.successful_urls` | integer | URLs successfully fetched |
 | `meta.usage.successful_by_mode` | object | `{standard_urls, advanced_urls}` — successful URLs per mode. **Actual billing is authoritative from these counts**, not from summing `resolved_mode` |
@@ -174,5 +220,6 @@ You pick the mode; omitting it means `standard`.
 
 - **Partial success is first-class**: a failed URL is returned with `status: "failed"` + an `error_message`; sibling URLs in the same batch still succeed. Always check per-result `status`.
 - Pass `query` only when you want focused `highlights` for RAG/grounding; omit it to get the full cleaned page.
+- Pass `include_html` only when you need the markup itself: it can be very large, and `full_content` already has the page text. When you do need it, extract one URL per request.
 - **Pricing**: `standard` $1 / 1K successful URLs, `advanced` $2.5 / 1K. Failed URLs are not billed.
 - `category` and `page_structure` let you route or filter pages (e.g., skip an index/operation page, keep a content page) without reading the whole body.
