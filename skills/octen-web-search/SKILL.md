@@ -86,6 +86,9 @@ or call the HTTP API directly with `curl` — the sibling skills **octen-search*
 > `result_type` (`standard` or `dynamic`) on `search` and `broad_search` exists
 > from **octen-mcp 0.8.1**; the hosted endpoint has it. On an older server only
 > `premier_search` takes it.
+>
+> `user_location` on `search`, `premier_search`, `broad_search` and `image_search`
+> exists from **octen-mcp 0.12.1**; the hosted endpoint has it.
 
 ### When to prefer `search` over `broad_search`
 
