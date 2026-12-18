@@ -70,6 +70,7 @@ image, not both (a second input is rejected with 400). For a local image, send
 | `include_domains` | string[] | No | - | Only include images from these domains |
 | `exclude_domains` | string[] | No | - | Exclude images from these domains |
 | `safesearch` | string | No | `strict` | Adult content filter: `off` or `strict` |
+| `user_location` | object | No | - | The approximate location of the user: `{type: "approximate", city, region, country, timezone}`; `country` is a two-letter ISO 3166-1 alpha-2 code or a country name |
 
 There are **no time filters** on this endpoint. `time_range`, `start_time` and
 `end_time` are silently dropped here — they return `200` with unfiltered

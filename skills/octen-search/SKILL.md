@@ -137,6 +137,7 @@ POST https://api.octen.ai/search
 | `safesearch` | string | No | `strict` | Adult content filter: `off` or `strict` |
 | `full_content` | object | No | `{"enable": false}` | Full content options (see below) |
 | `include_images` | boolean | No | `false` | Return the page's cover image and in-body images per result (see Response Fields). For searching *for* images, use the octen-image-search skill instead |
+| `user_location` | object | No | - | The approximate location of the user: `{type: "approximate", city, region, country, timezone}`; `country` is a two-letter ISO 3166-1 alpha-2 code or a country name |
 
 ### Highlight Options
 
@@ -297,7 +298,7 @@ curl -s -X POST "https://api.octen.ai/broad-search" \
 |--|--|--|--|--|
 | `query` | string | **Yes** | - | Original search query (max 500 chars) |
 | `max_queries` | integer | No | `5` | Upper bound on the number of sub-queries generated (1–30); raise toward 30 for surveys/research, lower for a tighter search |
-| `search_options` | object | No | - | Options applied to **each** sub-query — same fields and defaults as the [Parameters](#parameters) table above (`count`, `result_type`, `include_domains`, `language`, time filters, `highlight`, `full_content`, `include_images`, …) |
+| `search_options` | object | No | - | Options applied to **each** sub-query — same fields and defaults as the [Parameters](#parameters) table above (`count`, `result_type`, `include_domains`, `language`, time filters, `highlight`, `full_content`, `include_images`, `user_location`, …) |
 
 ### Response
 
@@ -354,8 +355,8 @@ curl -s -X POST "https://api.octen.ai/news-search" \
 ### Parameters
 
 Same fields and defaults as the [Parameters](#parameters) table above **except**
-`include_text` / `exclude_text`, `format`, `safesearch` and `include_images`,
-which this endpoint does not take — plus:
+`include_text` / `exclude_text`, `format`, `safesearch`, `include_images`,
+`result_type` and `user_location`, which this endpoint does not take — plus:
 
 | Parameter | Type | Required | Default | Description |
 |--|--|--|--|--|
@@ -413,8 +414,8 @@ curl -s -X POST "https://api.octen.ai/business-search" \
 ### Parameters
 
 Same fields and defaults as the [Parameters](#parameters) table above **except**
-`include_text` / `exclude_text`, `format`, `safesearch` and `include_images`,
-which this endpoint does not take — plus:
+`include_text` / `exclude_text`, `format`, `safesearch`, `include_images`,
+`result_type` and `user_location`, which this endpoint does not take — plus:
 
 | Parameter | Type | Required | Default | Description |
 |--|--|--|--|--|
@@ -526,5 +527,6 @@ populated. `meta.usage` adds `billed_mode` (`lite` or `standard`).
 - **Full content** is disabled by default — enable it to get raw page text for RAG/grounding
 - Use `include_domains` / `exclude_domains` to scope results to trusted sources
 - Use `language` (ISO 639-1 codes, e.g. `["ja", "zh"]`) to filter results by language — on Broad Search set it **inside `search_options`**, not top-level
+- In the HTTP body of Broad Search, `user_location` also goes **inside `search_options`**, not top-level. The MCP `broad_search` tool takes it as a top-level argument and nests it itself
 - Use `start_time` / `end_time` with `time_basis` to filter by publish or crawl time
 - `format: "markdown"` returns highlights in markdown; `format: "text"` returns plain text
