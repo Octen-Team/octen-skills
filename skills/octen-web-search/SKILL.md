@@ -92,7 +92,7 @@ or call the HTTP API directly with `curl` — the sibling skills **octen-search*
 
 ### When to prefer `search` over `broad_search`
 
-`broad_search` fans one question into `max_queries` concurrent searches — **roughly
+`broad_search` fans one question into up to `max_queries` concurrent searches — **roughly
 Nx the cost and notably higher latency** than a single `search`. **When in doubt,
 prefer `search`.** Reach for `broad_search` only when one query genuinely cannot
 cover the question.
@@ -101,8 +101,9 @@ cover the question.
   calls, not one `broad_search` (cheaper and more controllable).
 - A **disappointing** `search`? Do **not** re-run `broad_search`. Follow up with a
   targeted `search` or `extract` on the specific gap.
-- `broad_search` `max_queries`: **3–5** focused comparison · **5–10** multi-facet
-  research · **10–20** landscape scan · **20–30** exhaustive survey.
+- `max_queries` is an upper bound on the number of sub-queries (default 10), not a
+  target. The number actually run depends on how many separate pieces of information
+  the question needs.
 
 ### Writing the query
 
@@ -117,7 +118,7 @@ a useless query; rewrite it to name the entities. Do **not** pre-split a
 the source page in full? Follow with `extract` on the top URL.
 
 **Compare vendors / products / pricing.** "Compare pricing across the major cloud
-GPU providers." → `broad_search` (`max_queries` 3–5). Only **two** named products
+GPU providers." → `broad_search`. Only **two** named products
 (A vs B)? Two `search` calls instead.
 
 **Read a specific page.** User pastes a URL, or "summarize this article: <url>" →
@@ -130,7 +131,7 @@ read those before the articles. If it spans several outlets/angles →
 changes later, use the `octen-monitor` skill instead.
 
 **Research / landscape.** "What are the options for self-hosting an LLM gateway?" /
-"Survey the state of Y." → `broad_search` (`max_queries` 10–20), then `extract` on
+"Survey the state of Y." → `broad_search`, then `extract` on
 the few best hits to ground the answer.
 
 ## Notes
