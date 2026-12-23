@@ -258,8 +258,8 @@ The same as Search: envelope, `data.results[]` and `meta`.
 ## Broad Search
 
 **Broad Search** expands your query into several related sub-queries from
-different angles, searches them concurrently, and returns results **grouped per
-sub-query** (not deduplicated across groups) — ready to ground a complete answer.
+different angles, searches them concurrently, and returns results **grouped by
+sub-query** and deduplicated across groups — ready to ground a complete answer.
 
 **Use it when** a single `/search` only reaches a few of the relevant subtopics:
 - **Comparisons** across many sources (pricing, products, vendors)
@@ -269,9 +269,10 @@ sub-query** (not deduplicated across groups) — ready to ground a complete answ
 For a single focused lookup, use plain `/search` instead.
 
 **Pass the original query as-is** — Octen generates the sub-queries for you, so
-do **not** rewrite or pre-split the question into multiple calls; to widen
-coverage, raise `max_queries` (default `5`; up to `30` for surveys/research,
-lower for a tighter search).
+do **not** rewrite or pre-split the question into multiple calls. `max_queries`
+(default `10`, 1–30) is an upper bound on the number of sub-queries, not a target:
+the number actually run depends on how many separate pieces of information the
+question needs.
 
 ### Endpoint
 
@@ -297,8 +298,8 @@ curl -s -X POST "https://api.octen.ai/broad-search" \
 | Parameter | Type | Required | Default | Description |
 |--|--|--|--|--|
 | `query` | string | **Yes** | - | Original search query (max 500 chars) |
-| `max_queries` | integer | No | `5` | Upper bound on the number of sub-queries generated (1–30); raise toward 30 for surveys/research, lower for a tighter search |
-| `search_options` | object | No | - | Options applied to **each** sub-query — same fields and defaults as the [Parameters](#parameters) table above (`count`, `result_type`, `include_domains`, `language`, time filters, `highlight`, `full_content`, `include_images`, `user_location`, …) |
+| `max_queries` | integer | No | `10` | Upper bound on the number of sub-queries, not a target (1–30). The number actually run depends on how many separate pieces of information the question needs. |
+| `search_options` | object | No | - | Options applied to **each** sub-query — same fields and defaults as the [Parameters](#parameters) table above, except that `count` defaults to 10 (`count`, `result_type`, `include_domains`, `language`, time filters, `highlight`, `full_content`, `include_images`, `user_location`, …) |
 
 ### Response
 
